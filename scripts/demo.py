@@ -1,5 +1,6 @@
 """Run from inside the isolated Compose network or with the local test environment."""
 
+import asyncio
 import os
 import statistics
 import sys
@@ -7,12 +8,27 @@ import time
 from concurrent.futures import ThreadPoolExecutor
 
 import httpx
+from redis.asyncio import Redis
+
+from llm_gateway.controls import Controls
 
 base = os.getenv("GW_URL", "http://gateway:8000")
 replica = os.getenv("GW_REPLICA", "http://replica:8000")
 fixtures = os.environ["FIXTURE_URL"]
 admin = {"Authorization": "Bearer " + os.environ["GW_ADMIN"]}
 client = httpx.Client(timeout=22, trust_env=False)
+
+
+async def expected_fastest():
+    # Read the same shared sample set as the router. A repeated demo can be warm.
+    redis = Redis.from_url(os.environ["REDIS_URL"], decode_responses=True)
+    try:
+        controls = Controls(redis)
+        routes = ["openai", "anthropic"]
+        p95 = await controls.latencies(routes, "chat-standard:False:1:2")
+        return min(routes, key=p95.__getitem__) if len(p95) == 2 else routes[0]
+    finally:
+        await redis.aclose()
 
 
 def post(path, data):
@@ -110,12 +126,18 @@ if __name__ == "__main__":
             sum(s != 200 for s, _ in results),
         )
         assert all(s == 200 for s, _ in results)
+        spent = (
+            client.get(base + "/admin/v1/teams/" + c[0] + "/usage", headers=admin)
+            .raise_for_status()
+            .json()["balances"]["daily"]
+        )
+        assert spent["spent"] == 41 * 15 and spent["held"] == 0, spent
     else:
         time.sleep(5.2)
         try:
             print("case expected actual status attempts settlements request trace")
             show("A", team("lowest_cost"), "anthropic")
-            show("B", team("lowest_latency"), "openai")
+            show("B", team("lowest_latency"), asyncio.run(expected_fastest()))
             show("C", c, "openai")
             mode("openai", "throttle")
             assert len(show("fallback", team(), "anthropic")) == 2

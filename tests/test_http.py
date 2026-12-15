@@ -83,3 +83,35 @@ def test_unknown_never_replayed(env):
     assert [r.status_code for r in responses] == [504, 409]
     assert responses[1].json()["error"]["code"] == "duplicate_unresolved"
     assert sum(c.get(u + "/counts").json().values()) == 1
+
+
+def test_disconnect_keeps_hold(env):
+    c, urls, u, h, b, path, admin = env
+    time.sleep(5.2)
+    c.post(u + "/control/openai", json={"mode": "stream_slow"}).raise_for_status()
+    with c.stream(
+        "POST", urls[0] + "/v1/chat/completions", headers=h, json={**b, "stream": True}
+    ) as stream:
+        assert "delta" in next(stream.iter_lines())
+    for _ in range(30):
+        report = c.get(path + "/usage", headers=admin).raise_for_status().json()
+        if report["attempts"][0]["state"] == "unknown":
+            break
+        time.sleep(0.1)
+    assert report["attempts"][0]["state"] == "unknown"
+    assert report["balances"]["daily"]["held"] > 0
+    assert sum(c.get(u + "/counts").json().values()) == 1
+
+
+def test_oversize_and_redacted_validation(env):
+    c, urls, u, h, b, *_ = env
+    endpoint = urls[0] + "/v1/chat/completions"
+    res = c.post(endpoint, json={**b, "unexpected": "private-marker"}, headers=h)
+    assert res.status_code == 400 and "private-marker" not in res.text
+    res = c.post(
+        endpoint,
+        content=iter([b" " * 200000, b" " * 100000]),
+        headers={**h, "Content-Type": "application/json"},
+    )
+    assert res.status_code == 413
+    assert sum(c.get(u + "/counts").json().values()) == 0

@@ -11,6 +11,10 @@ from fastapi.exceptions import RequestValidationError
 from prometheus_client import CONTENT_TYPE_LATEST, generate_latest
 from pydantic import BaseModel, Field
 from sqlalchemy import select, text
+from sqlalchemy.dialects.postgresql import insert
+from starlette.datastructures import MutableHeaders
+from starlette.middleware.cors import CORSMiddleware
+from starlette.types import ASGIApp, Message, Receive, Scope, Send
 
 from . import telemetry as obs
 from .config import Policy, Settings
@@ -28,8 +32,7 @@ async def lifespan(app: FastAPI) -> AsyncIterator[None]:
     try:
         async with rt.sessions.begin() as db:
             for name in rt.routes:
-                if not await db.get(Provider, name):
-                    db.add(Provider(name=name))
+                await db.execute(insert(Provider).values(name=name).on_conflict_do_nothing())
         yield
     finally:
         await rt.close()
@@ -60,26 +63,63 @@ async def failed(r: Request, e: Exception) -> Response:
     return failure(e, r.state.id)
 
 
-@app.middleware("http")
-async def context(r: Request, call_next: Any) -> Response:
-    r.state.id = uuid4().hex
-    with obs.span(rt.tracer, "gateway", request_id=r.state.id):
-        try:
-            if r.method in ("POST", "PUT", "PATCH"):
-                size = 0
-                parts = []
-                async for chunk in r.stream():
-                    size += len(chunk)
-                    if size > rt.settings.max_body:
-                        raise Failure("body_too_large", 413)
-                    parts.append(chunk)
-                r._body = b"".join(parts)
-            response: Response = await call_next(r)
-        except Exception as e:
-            response = failure(e, r.state.id)
-        response.headers.setdefault("X-Request-ID", r.state.id)
-        response.headers["X-Trace-ID"] = obs.trace_id()
-        return response
+class RequestContext:
+    """Span ownership extends through the last stream byte and settlement."""
+
+    def __init__(self, app: ASGIApp):
+        self.inner = app
+        self.cors: ASGIApp | None = None
+
+    async def __call__(self, scope: Scope, receive: Receive, send: Send) -> None:
+        if scope["type"] != "http":
+            await self.inner(scope, receive, send)
+            return
+        rid = uuid4().hex
+        scope.setdefault("state", {})["id"] = rid
+        committed = False
+        size = 0
+
+        async def bounded() -> Message:
+            nonlocal size
+            message = await receive()
+            size += len(message.get("body", b""))
+            if size > rt.settings.max_body:
+                from starlette.exceptions import HTTPException
+
+                raise HTTPException(413, "body too large")
+            return message
+
+        async def annotate(message: Message) -> None:
+            nonlocal committed
+            if message["type"] == "http.response.start":
+                committed = True
+                headers = MutableHeaders(scope=message)
+                headers.setdefault("X-Request-ID", rid)
+                headers["X-Trace-ID"] = obs.trace_id()
+            await send(message)
+
+        if self.cors is None:
+            self.cors = CORSMiddleware(
+                self.inner,
+                allow_origins=rt.settings.cors_origins,
+                allow_methods=["GET", "POST"],
+                allow_headers=["Authorization", "Idempotency-Key", "Content-Type"],
+            )
+        with obs.span(rt.tracer, "gateway", request_id=rid):
+            try:
+                await self.cors(scope, bounded, annotate)
+            except Exception as e:
+                if committed:
+                    raise
+                await failure(e, rid)(scope, receive, annotate)
+
+
+app.add_middleware(RequestContext)
+
+
+@app.exception_handler(413)
+async def oversized(r: Request, e: Exception) -> Response:
+    return failure(Failure("body_too_large", 413), r.state.id)
 
 
 @app.get("/health")
