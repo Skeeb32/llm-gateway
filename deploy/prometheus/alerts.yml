@@ -1,0 +1,52 @@
+groups:
+  - name: llm-gateway
+    rules:
+      - alert: GatewayScrapeFailure
+        expr: up{job="gateway"} == 0
+        for: 1m
+        labels:
+          severity: critical
+        annotations:
+          summary: 'Cannot scrape {{ $labels.instance }}'
+          runbook_url: https://github.com/Skeeb32/llm-gateway/blob/main/docs/OBSERVABILITY.md#missing-signals
+      - alert: GatewayProviderUnavailable
+        expr: max by (provider) (llm_provider_health{job="gateway"}) == 0
+        for: 2m
+        labels:
+          severity: warning
+        annotations:
+          summary: 'No eligible route for {{ $labels.provider }}'
+          runbook_url: https://github.com/Skeeb32/llm-gateway/blob/main/docs/OBSERVABILITY.md#provider-recovery
+      - alert: GatewayFallbackSpike
+        expr: |
+          sum(rate(llm_fallback_attempts_total{job="gateway"}[5m]))
+          / clamp_min(sum(rate(llm_requests_total{job="gateway"}[5m])), 0.1) > 0.2
+        for: 5m
+        labels:
+          severity: warning
+        annotations:
+          summary: Elevated fallback frequency over the last five minutes
+          runbook_url: https://github.com/Skeeb32/llm-gateway/blob/main/docs/OBSERVABILITY.md#provider-recovery
+      - alert: GatewayBudgetPressure
+        expr: max by (period) (llm_budget_usage{job="gateway"}) >= 0.8
+        for: 1m
+        labels:
+          severity: warning
+        annotations:
+          summary: 'At least one {{ $labels.period }} budget is 80% reserved or spent'
+          runbook_url: https://github.com/Skeeb32/llm-gateway/blob/main/docs/OBSERVABILITY.md#spending-and-unresolved-work
+      - alert: GatewayReconciliationOverdue
+        expr: max(llm_pending_age_seconds{job="gateway"}) > 300
+        for: 1m
+        labels:
+          severity: critical
+        annotations:
+          summary: A potential provider charge has been pending over five minutes
+          runbook_url: https://github.com/Skeeb32/llm-gateway/blob/main/docs/OBSERVABILITY.md#spending-and-unresolved-work
+      - alert: GatewayStateFailures
+        expr: sum by (stage) (increase(llm_degraded_total{job="gateway"}[5m])) > 0
+        labels:
+          severity: critical
+        annotations:
+          summary: 'State failures at {{ $labels.stage }}'
+          runbook_url: https://github.com/Skeeb32/llm-gateway/blob/main/docs/OBSERVABILITY.md#state-and-rate-limits

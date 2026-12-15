@@ -1,0 +1,32 @@
+apiVersion: 1
+datasources:
+  - name: Prometheus
+    uid: prometheus
+    type: prometheus
+    access: proxy
+    url: http://prometheus:9090
+    isDefault: true
+    editable: false
+    jsonData:
+      timeInterval: 5s
+  - name: Tempo
+    uid: tempo
+    type: tempo
+    access: proxy
+    url: http://tempo:3200
+    editable: false
+  - name: Gateway ledger
+    uid: gateway-ledger
+    type: grafana-postgresql-datasource
+    access: proxy
+    url: postgres:5432
+    user: dashboards
+    secureJsonData:
+      password: $DASHBOARD_PASSWORD
+    jsonData:
+      database: gateway
+      sslmode: disable
+      maxOpenConns: 4
+      maxIdleConns: 2
+      connMaxLifetime: 600
+    editable: false

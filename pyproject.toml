@@ -1,0 +1,44 @@
+[project]
+name = "skeeb-llm-gateway"
+version = "0.1.0"
+description = "Policy-aware, multi-tenant inference gateway"
+requires-python = ">=3.12,<3.15"
+dependencies = [
+  "fastapi>=0.115,<1", "pydantic>=2.11,<3", "pydantic-settings>=2.7,<3",
+  "httpx>=0.28,<1", "uvicorn[standard]>=0.34,<1",
+  "sqlalchemy[asyncio]>=2.0.40,<2.1", "psycopg[binary]>=3.2.6,<4", "alembic>=1.15,<2",
+  "redis>=6,<8", "prometheus-client>=0.22,<1",
+  "opentelemetry-sdk>=1.34,<2", "opentelemetry-exporter-otlp-proto-http>=1.34,<2",
+]
+
+[dependency-groups]
+dev = ["pytest>=8,<10", "pytest-asyncio>=1,<2", "pytest-cov>=6", "ruff>=0.12", "mypy>=1.16", "pyyaml>=6", "types-pyyaml"]
+
+[project.scripts]
+gateway = "llm_gateway.cli:main"
+
+[build-system]
+requires = ["hatchling>=1.27,<2"]
+build-backend = "hatchling.build"
+
+[tool.hatch.build.targets.wheel]
+packages = ["src/llm_gateway"]
+
+[tool.pytest.ini_options]
+asyncio_mode = "auto"
+markers = ["integration: requires a live datastore", "e2e: requires the full local stack"]
+testpaths = ["tests"]
+addopts = "-ra --strict-markers"
+
+[tool.ruff]
+line-length = 100
+target-version = "py312"
+
+[tool.ruff.lint]
+select = ["E4", "E7", "E9", "F", "I", "B", "UP", "ASYNC"]
+ignore = ["B008"]
+
+[tool.mypy]
+python_version = "3.12"
+strict = true
+files = ["src/llm_gateway"]

@@ -1,0 +1,80 @@
+x-common: &env
+  DATABASE_URL: postgresql+psycopg://gateway@postgres/gateway
+  REDIS_URL: redis://redis:6379
+  FIXTURE_URL: http://fixtures:8091
+  DEMO: "true"
+  FIRST_TIMEOUT: 3
+  DEADLINE: 15
+  BREAKER_COOLDOWN: 5
+  OTEL_EXPORTER_OTLP_ENDPOINT: http://collector:4318
+x-api: &api
+  build: .
+  environment: *env
+  volumes: ["keys:/run/keys:ro"]
+  command: [sh, -ec, 'export GATEWAY_SECRET=$$(cat /run/keys/secret) && exec uvicorn llm_gateway.api:app --host 0.0.0.0 --no-access-log']
+  depends_on:
+    bootstrap: {condition: service_completed_successfully}
+    fixtures: {condition: service_started}
+    redis: {condition: service_started}
+  healthcheck:
+    test: ["CMD","python","-c","import urllib.request; urllib.request.urlopen('http://localhost:8000/health/ready')"]
+    interval: 5s
+    retries: 18
+services:
+  postgres:
+    image: postgres:16-alpine
+    environment: {POSTGRES_DB: gateway, POSTGRES_USER: gateway, POSTGRES_HOST_AUTH_METHOD: trust}
+    volumes: ["data:/var/lib/postgresql/data"]
+    healthcheck:
+      test: ["CMD","pg_isready","-U","gateway"]
+      interval: 3s
+      retries: 20
+  redis:
+    image: redis:7.4-alpine
+  bootstrap:
+    build: .
+    user: "0"
+    environment: *env
+    volumes: ["keys:/run/keys","metrics:/run/metrics","dashboard:/run/dashboard"]
+    depends_on:
+      postgres: {condition: service_healthy}
+    command: [sh,-ec,"alembic upgrade head && python scripts/bootstrap.py"]
+  fixtures:
+    build: .
+    command: [uvicorn,llm_gateway.fixtures:app,--host,0.0.0.0,--port,"8091"]
+  gateway:
+    <<: *api
+    ports: ["127.0.0.1:8000:8000"]
+  replica:
+    <<: *api
+    depends_on:
+      gateway: {condition: service_healthy}
+    ports: ["127.0.0.1:8001:8000"]
+  collector:
+    image: otel/opentelemetry-collector-contrib:0.167.0
+    volumes: ["./deploy/collector.yaml:/etc/otelcol-contrib/config.yaml:ro"]
+  tempo:
+    image: grafana/tempo:2.10.11
+    command: ["-config.file=/etc/tempo.yaml"]
+    volumes: ["./deploy/tempo.yaml:/etc/tempo.yaml:ro"]
+  prometheus:
+    image: prom/prometheus:v3.13.7
+    depends_on:
+      bootstrap: {condition: service_completed_successfully}
+    volumes: ["./deploy/prometheus:/etc/prometheus:ro","metrics:/run/metrics:ro"]
+    ports: ["127.0.0.1:9090:9090"]
+  grafana:
+    image: grafana/grafana:13.3.3
+    depends_on:
+      bootstrap: {condition: service_completed_successfully}
+    entrypoint: [sh,-ec,'export DASHBOARD_PASSWORD=$$(cat /run/dashboard/password) GF_SECURITY_ADMIN_PASSWORD=$$(cat /run/dashboard/admin) && exec /run.sh']
+    ports: ["127.0.0.1:3000:3000"]
+    volumes:
+      - dashboard:/run/dashboard:ro
+      - ./deploy/grafana/provisioning:/etc/grafana/provisioning:ro
+      - ./deploy/grafana/dashboards:/var/lib/grafana/dashboards:ro
+volumes:
+  data:
+  keys:
+  metrics:
+  dashboard:
