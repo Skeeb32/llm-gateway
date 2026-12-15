@@ -91,6 +91,8 @@ if __name__ == "__main__":
         assert "data: [DONE]" in send(c[1], replica, True).text
         print("JSON and SSE passed on two replicas")
     elif "load" in sys.argv:
+        time.sleep(5.2)
+        assert send(c[1]).status_code == 200  # One recovery probe before concurrent traffic
 
         def bench(i):
             r = send(c[1], [base, replica][i % 2])

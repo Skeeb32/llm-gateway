@@ -16,6 +16,7 @@ jobs:
       - run: make check
       - run: make up
       - run: make smoke test-integration demo test-e2e
+      - run: docker compose exec -T gateway python scripts/verify_stack.py
       - if: failure()
         run: docker compose logs --tail=30 gateway replica bootstrap collector tempo
       - run: uv export --frozen --no-dev --no-emit-project -o /tmp/requirements.txt && uvx pip-audit -r /tmp/requirements.txt --no-deps --disable-pip

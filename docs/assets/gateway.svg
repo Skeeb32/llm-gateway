@@ -1,0 +1,21 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 346" role="img" aria-label="LLM Gateway routes a request to OpenAI, Anthropic or Ollama">
+<defs>
+<linearGradient id="bg"><stop stop-color="#091322"/><stop offset="1" stop-color="#103239"/></linearGradient>
+<pattern id="grid" width="24" height="24" patternUnits="userSpaceOnUse"><circle cx="1" cy="1" r="1" fill="#6fdcc8" opacity=".19"/></pattern>
+</defs>
+<rect width="1200" height="346" fill="url(#bg)" rx="18"/><rect width="1200" height="346" fill="url(#grid)"/>
+<g font-family="monospace" font-size="17" fill="#66efce">
+<text x="58" y="78" letter-spacing="3">SKEEB32 / AI INFRASTRUCTURE</text>
+<text x="54" y="174" font-size="78" font-weight="bold" font-family="Arial,sans-serif" fill="#f3f7ff">LLM Gateway</text>
+<text x="58" y="229" font-family="Arial,sans-serif" font-size="25" fill="#c5d8e7">One chat endpoint. A budget for every team.</text>
+<text x="58" y="291">POST  /v1/chat/completions</text>
+<g stroke="#76efd1" stroke-width="3" fill="none">
+<path d="M654 173H935"/><path d="M806 173C864 173 850 77 915 77H935" stroke="#92a6c2" stroke-dasharray="6 7"/><path d="M806 173C864 173 850 269 915 269H935" stroke="#92a6c2" stroke-dasharray="6 7"/>
+<circle cx="654" cy="173" r="7" fill="#76efd1"/>
+<rect x="721" y="138" width="70" height="70" rx="17" fill="#103239"/>
+<path d="M739 164h34l-8-8m8 26h-34l8 8"/>
+<rect x="935" y="47" width="210" height="60" rx="12" stroke="#476377"/>
+<rect x="935" y="143" width="210" height="60" rx="12" fill="#12483f"/>
+<rect x="935" y="239" width="210" height="60" rx="12" stroke="#476377"/>
+</g>
+<g text-anchor="middle" font-size="21"><text x="1040" y="84" fill="#bfd2df">OpenAI</text><text x="1040" y="180">Anthropic</text><text x="1040" y="276" fill="#bfd2df">Ollama</text></g></g></svg>
