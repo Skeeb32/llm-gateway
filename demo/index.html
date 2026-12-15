@@ -1,0 +1,386 @@
+<!doctype html>
+<html lang="en">
+  <meta charset="utf-8" /><meta
+    name="viewport"
+    content="width=device-width, initial-scale=1"
+  /><title>LLM Gateway · Routing console</title>
+  <style>
+    * {
+      box-sizing: border-box;
+    }
+    body {
+      margin: auto;
+      background: #09121d;
+      color: #eef5ff;
+      font: 15px/1.45 system-ui;
+      padding: 0 5% 30px;
+      max-width: 1080px;
+    }
+    header,
+    section,
+    .row,
+    footer {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+    }
+    header {
+      padding: 21px 0;
+      border-bottom: 1px solid #263445;
+    }
+    header strong {
+      font-size: 18px;
+      letter-spacing: -0.5px;
+    }
+    em,
+    small,
+    footer,
+    code {
+      font:
+        12px ui-monospace,
+        monospace;
+      color: #9eb3c7;
+    }
+    em {
+      color: #65edca;
+    }
+    h1 {
+      font-size: clamp(25px, 4vw, 36px);
+      letter-spacing: -1.4px;
+      margin: 24px 0 5px;
+    }
+    p {
+      color: #a9bccf;
+      margin: 0 0 22px;
+    }
+    button,
+    select {
+      border: 1px solid #374a5e;
+      background: #152333;
+      color: white;
+      border-radius: 9px;
+      font: inherit;
+      padding: 11px 14px;
+      cursor: pointer;
+    }
+    select {
+      flex: 1;
+      min-width: 0;
+    }
+    button {
+      background: #5be6bf;
+      color: #082924;
+      font-weight: 700;
+      border: none;
+    }
+    button:disabled {
+      opacity: 0.6;
+    }
+    main {
+      margin-top: 16px;
+      border: 1px solid #263c51;
+      border-radius: 15px;
+      overflow: hidden;
+      background: #101e2d;
+    }
+    svg {
+      width: 100%;
+      display: block;
+      background: radial-gradient(#243948 1px, transparent 1px);
+      background-size: 17px 17px;
+    }
+    text {
+      font: 600 17px system-ui;
+      fill: #dfeaf7;
+      text-anchor: middle;
+    }
+    .sub {
+      font: 13px monospace;
+      fill: #94a8be;
+    }
+    .wire {
+      stroke: #405264;
+      stroke-width: 2;
+      fill: none;
+    }
+    .node {
+      fill: #111f30;
+      stroke: #405264;
+      stroke-width: 1.5;
+    }
+    .hit {
+      stroke: #53e7be;
+    }
+    .miss {
+      stroke: #ffb46c;
+    }
+    .wire.hit,
+    .wire.miss {
+      stroke-dasharray: 6 5;
+      animation: flow 1s linear infinite;
+    }
+    @keyframes flow {
+      to {
+        stroke-dashoffset: -22;
+      }
+    }
+    @media (prefers-reduced-motion: reduce) {
+      .wire {
+        animation: none !important;
+      }
+    }
+    .row {
+      border-top: 1px solid #263c51;
+      padding: 18px 4%;
+      flex-wrap: wrap;
+    }
+    .row b {
+      display: block;
+      font-size: 21px;
+      margin-top: 4px;
+    }
+    .reply {
+      background: #0b1724;
+      border-top: 1px solid #263c51;
+      padding: 16px 4%;
+      color: #6beace;
+      font: 14px/1.7 monospace;
+    }
+    footer {
+      margin-top: 16px;
+      flex-wrap: wrap;
+      line-height: 1.5;
+    }
+    a {
+      color: #8dc9ff;
+    }
+    #desc {
+      margin: 12px 0 0;
+      font-size: 14px;
+    }
+    @media (max-width: 580px) {
+      section {
+        flex-wrap: wrap;
+      }
+      select,
+      button {
+        width: 100%;
+        flex: auto;
+      }
+      .row div {
+        width: 45%;
+      }
+      footer {
+        font-size: 10px;
+      }
+      header em {
+        font-size: 10px;
+      }
+      .row b {
+        font-size: 18px;
+      }
+    }
+    #steps {
+      padding: 0;
+      list-style: none;
+      margin: 18px 0;
+    }
+    #steps li {
+      padding: 9px 0;
+      border-bottom: 1px solid #223449;
+      line-height: 1.6;
+      color: #a9bccf;
+    }
+    #steps strong {
+      color: #edf5ff;
+    }
+    #steps span {
+      color: #65edca;
+      margin-right: 12px;
+      font-family: monospace;
+    }
+    #trace {
+      overflow-wrap: anywhere;
+    }
+    footer {
+      gap: 16px;
+    }
+    button:focus-visible,
+    select:focus-visible {
+      outline: 3px solid white;
+      outline-offset: 3px;
+    }
+  </style>
+  <header>
+    <strong><span style="color: #5be6bf">⇄</span> &nbsp;LLM Gateway</strong
+    ><em>INTERACTIVE REPLAY</em>
+  </header>
+  <h1>Watch a request change routes</h1>
+  <p>
+    Explore five requests recorded on FastAPI, Redis and PostgreSQL with
+    simulated providers.
+  </p>
+  <section>
+    <select id="scenario" aria-label="Routing scenario">
+      <option value="fallback">Fail over to Anthropic</option>
+      <option value="primary">Primary succeeds</option>
+      <option value="cost">Choose the lowest cost</option>
+      <option value="local">Fall back to local Ollama</option>
+      <option value="timeout">Timeout after acceptance</option></select
+    ><button id="run">Replay route →</button>
+  </section>
+  <p id="desc"></p>
+  <main>
+    <svg viewBox="0 0 860 244" aria-label="Route diagram" role="img">
+      <path class="wire" d="M175 122H261" />
+      <rect class="node" x="31" y="93" width="144" height="58" rx="10" />
+      <text x="103" y="128">Client</text>
+      <rect class="node hit" x="261" y="80" width="194" height="84" rx="12" />
+      <text x="358" y="116">Gateway</text>
+      <text x="358" y="139" class="sub">chat-standard</text>
+      <g id="routes"></g>
+    </svg>
+    <div class="row" id="stats" aria-live="polite"></div>
+    <div class="reply" id="response">Loading recorded requests…</div>
+  </main>
+  <ol id="steps" aria-label="Provider attempts"></ol>
+  <footer>
+    <span id="trace"></span
+    ><a href="https://github.com/Skeeb32/llm-gateway/actions/workflows/demo.yml"
+      >How this was recorded</a
+    ><a href="https://github.com/Skeeb32/llm-gateway"
+      >Skeeb32 / llm-gateway ↗</a
+    >
+  </footer>
+  <script>
+    const $ = (id) => document.getElementById(id),
+      names = { openai: "OpenAI", anthropic: "Anthropic", ollama: "Ollama" },
+      sc = $("scenario"),
+      btn = $("run");
+    function explain() {
+      $("desc").textContent = {
+        fallback:
+          "OpenAI rejects the request before generation. Anthropic can safely take over.",
+        primary: "OpenAI completes the request without a fallback.",
+        cost: "The router compares fixture prices for both approved cloud providers.",
+        local:
+          "Both cloud providers throttle. This team permits local inference.",
+        timeout:
+          "OpenAI accepts the request and stalls. The gateway must hold the funds and stop.",
+      }[sc.value];
+    }
+    function draw(a) {
+      $("routes").innerHTML = Object.entries(names)
+        .map(([k, n], i) => {
+          let y = 46 + 76 * i,
+            t = a.find((x) => x.provider === k),
+            c = !t ? "" : t.outcome === "success" ? "hit" : "miss";
+          return (
+            '<path class="wire ' +
+            c +
+            '" d="M455 122 C537 122 501 ' +
+            y +
+            " 601 " +
+            y +
+            '"/><rect class="node ' +
+            c +
+            '" x="601" y="' +
+            (y - 31) +
+            '" width="221" height="62" rx="10"/><text x="711" y="' +
+            (y - 3) +
+            '">' +
+            n +
+            '</text><text x="711" y="' +
+            (y + 17) +
+            '" class="sub">' +
+            (!t
+              ? "Not called"
+              : t.outcome === "success"
+                ? "Completed"
+                : t.state === "unknown"
+                  ? "Outcome unknown"
+                  : "Throttled") +
+            "</text>"
+          );
+        })
+        .join("");
+    }
+    const cases = fetch("./cases.json").then((r) => r.json());
+    const pause = () =>
+      new Promise((resolve) =>
+        setTimeout(
+          resolve,
+          matchMedia("(prefers-reduced-motion: reduce)").matches ? 0 : 420,
+        ),
+      );
+    async function run() {
+      btn.disabled = sc.disabled = true;
+      btn.textContent = "Replaying…";
+      draw([]);
+      explain();
+      $("steps").replaceChildren();
+      $("stats").replaceChildren();
+      $("trace").textContent = "";
+      $("response").textContent = "Reading the recorded route…";
+      try {
+        const d = (await cases)[sc.value];
+        history.replaceState(null, "", "#" + sc.value);
+        const seen = [];
+        for (const attempt of d.attempts) {
+          await pause();
+          seen.push(attempt);
+          draw(seen);
+          const line = document.createElement("li"),
+            num = document.createElement("span"),
+            name = document.createElement("strong");
+          num.textContent = "0" + seen.length;
+          name.textContent = names[attempt.provider];
+          const message =
+            attempt.state === "unknown"
+              ? "Timed out after acceptance. Keep the reservation."
+              : attempt.outcome === "success"
+                ? "Completed the request. Settled " + attempt.cost + " µUSD."
+                : "Rejected before generation. Released the reservation.";
+          line.append(num, name, " · " + message);
+          $("steps").append(line);
+        }
+        for (const [label, value] of Object.entries({
+          "HTTP status": d.status,
+          Attempts: d.attempts.length,
+          "Recorded time": d.ms + " ms",
+          Spent: d.balances.spent + " µUSD",
+          "On hold": d.balances.held + " µUSD",
+        })) {
+          const item = document.createElement("div"),
+            key = document.createElement("small"),
+            val = document.createElement("b");
+          key.textContent = label;
+          val.textContent = value;
+          item.append(key, val);
+          $("stats").append(item);
+        }
+        $("response").textContent =
+          d.status === 200
+            ? "↳ " +
+              names[seen.at(-1).provider] +
+              " completed the request · " +
+              d.usage.total_tokens +
+              " tokens"
+            : "↳ outcome_unknown · No second generation. Charge pending reconciliation.";
+        $("trace").textContent = "Trace " + d.trace;
+      } catch {
+        $("response").textContent =
+          "Could not load this recording. Refresh the page to retry.";
+      } finally {
+        btn.disabled = sc.disabled = false;
+        btn.textContent = "Replay route →";
+      }
+    }
+    const start = location.hash.slice(1);
+    if ([...sc.options].some((o) => o.value === start)) sc.value = start;
+    sc.onchange = run;
+    btn.onclick = run;
+    run();
+  </script>
+</html>

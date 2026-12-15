@@ -1,0 +1,71 @@
+name: Public routing demo
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths: ['demo/**','scripts/**','src/**','migrations/**','uv.lock','.github/workflows/demo.yml']
+permissions:
+  contents: read
+concurrency:
+  group: pages
+  cancel-in-progress: false
+jobs:
+  capture:
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    services:
+      postgres:
+        image: postgres:16-alpine
+        env:
+          POSTGRES_USER: gateway
+          POSTGRES_DB: gateway
+          POSTGRES_HOST_AUTH_METHOD: trust
+        ports: ['5432:5432']
+      redis:
+        image: redis:7.4-alpine
+        ports: ['6379:6379']
+    env:
+      DATABASE_URL: postgresql+psycopg://gateway@127.0.0.1/gateway
+      REDIS_URL: redis://127.0.0.1:6379/0
+      GW_URL: http://127.0.0.1:8000
+      FIXTURE_URL: http://127.0.0.1:8091
+      PYTHONPATH: src
+      DEMO: 'true'
+      FIRST_TIMEOUT: '3'
+      DEADLINE: '15'
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          persist-credentials: false
+      - uses: astral-sh/setup-uv@37802adc94f370d6bfd71619e3f0bf239e1f3b78
+        with:
+          version: '0.13.15'
+      - name: Record five gateway requests and their ledger entries
+        run: |
+          uv sync --frozen
+          source .venv/bin/activate
+          export GATEWAY_SECRET="$(openssl rand -hex 32)"
+          export GW_ADMIN="$(python -m llm_gateway.cli admin)"
+          alembic upgrade head
+          uvicorn llm_gateway.fixtures:app --port 8091 --no-access-log &
+          uvicorn llm_gateway.api:app --port 8000 --no-access-log &
+          curl -fsS --retry 10 --retry-connrefused --retry-delay 1 "$GW_URL/health/ready"
+          curl -fsS "$FIXTURE_URL/health"
+          mkdir _site
+          cp demo/index.html _site/
+          python scripts/capture.py > _site/cases.json
+      - uses: actions/upload-pages-artifact@7b1f4a764d45c48632c6b24a0339c27f5614fb0b
+        with:
+          path: _site
+  publish:
+    needs: capture
+    runs-on: ubuntu-latest
+    permissions:
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.publish.outputs.page_url }}
+    steps:
+      - uses: actions/deploy-pages@368f82528645a54fb793d4d04e342629a3f51346
+        id: publish
